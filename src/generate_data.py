@@ -30,3 +30,14 @@ for year in (2023,2024,2025):
   rows.append([f'I{i+1:02}',year,*vals,status,'Template' if i%3 else 'Manual'])
  with (ROOT/f'sample-data/submissions_{year}.csv').open('w',newline='') as f:
   c=csv.writer(f); c.writerow(['InstitutionCode','Year',*FIELDS,'Status','Source']); c.writerows(rows)
+ if year == 2025:
+  # Keep the mid-review snapshot intact; reports use the final approved extract.
+  final = [row[:] for row in rows]
+  for row in final:
+   row[-2] = 'Approved'
+   if row[0] == 'I09': row[10] = 8.0  # corrected UG grade share; totals 100%
+   if row[0] in ('I03', 'I08'):
+    for index in (3, 5, 7, 9): row[index] = ''
+    row[15:20] = [''] * 5
+  with (ROOT/'sample-data'/'final_approved_2025.csv').open('w',newline='') as f:
+   c=csv.writer(f); c.writerow(['InstitutionCode','Year',*FIELDS,'Status','Source']); c.writerows(final)

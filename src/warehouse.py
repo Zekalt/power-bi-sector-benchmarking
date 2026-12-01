@@ -10,7 +10,11 @@ def metadata(code):
 def connect(path=':memory:'):
  c=sqlite3.connect(path); c.executescript(SCHEMA.read_text()); return c
 def load(conn,folder=ROOT/'sample-data'):
- for file in sorted(Path(folder).glob('submissions_*.csv')):
+ folder=Path(folder)
+ files=[f for f in sorted(folder.glob('submissions_*.csv')) if f.name!='submissions_2025.csv']
+ final=folder/'final_approved_2025.csv'
+ if final.exists(): files.append(final)
+ for file in files:
   rows=list(csv.DictReader(file.open(encoding='utf-8-sig'))); cur=conn.execute('INSERT INTO load_log(FileName,RowsRead,RowsLoaded,RowsRejected) VALUES(?,?,0,0)',(file.name,len(rows))); lid=cur.lastrowid; loaded=rejected=0
   for row in rows:
    conn.execute('INSERT INTO stg_submission VALUES(?,?,?,?)',(lid,row['InstitutionCode'],int(row['Year']),json.dumps(row,sort_keys=True)))

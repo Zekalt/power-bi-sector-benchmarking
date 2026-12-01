@@ -1,16 +1,84 @@
-// 01_Value
-01_Value = AVERAGE(Metrics[Value])
-// 02_Group Avg, simple institution average, excluding institution filters
-02_Group Avg = CALCULATE(AVERAGE(Metrics[Value]), REMOVEFILTERS(Metrics[Institution]))
-// 03_Diff vs Avg
-03_Diff vs Avg = [01_Value] - [02_Group Avg]
-// 04_Rank, direction-aware; blank values are excluded
-04_Rank = VAR v = [01_Value] VAR dir = SELECTEDVALUE(Metrics[Direction]) RETURN IF(ISBLANK(v), BLANK(), 1 + COUNTROWS(FILTER(ALL(Metrics[Institution]), VAR x = CALCULATE(AVERAGE(Metrics[Value])) RETURN NOT ISBLANK(x) && IF(dir = "high", x > v, x < v))))
-// 05 home value
-05_Home Value = CALCULATE([01_Value], REMOVEFILTERS(Metrics[Institution]), Metrics[Institution] = "I11")
-// 07 home rank
-07_Home Rank = CALCULATE([04_Rank], REMOVEFILTERS(Metrics[Institution]), Metrics[Institution] = "I11")
-// 09_League Score, average ranks over league metrics
-09_League Score = AVERAGEX(FILTER(VALUES(Metrics[MetricCode]), CALCULATE(MAX(Metrics[InLeague])) = 1), [04_Rank])
-// 20 "x of n" text
-20_x_of_n = FORMAT([04_Rank], "0") & " of " & FORMAT(CALCULATE(DISTINCTCOUNT(Metrics[Institution]), REMOVEFILTERS(Metrics[Institution]), NOT ISBLANK(Metrics[Value])), "0")
+// Column mapping: Metrics[DisplayName] maps to the sample Institution field; Metrics[ReportingYear] maps to Year. The DAX table and column names stay as in the model.
+
+// Core values
+// Average the value in the current filter context. This is the base value used by comparison and rank measures.
+01_Value = AVERAGE ( Metrics[Value] )
+// Average across institutions by clearing only the institution filter. Each institution contributes one observed value.
+02_Group Avg = CALCULATE ( [01_Value], REMOVEFILTERS ( Metrics[DisplayName] ) )
+
+// Ranking and league
+// Rank the current institution in the selected metric direction; missing values and missing directions return blank.
+04_Rank = VAR v = [01_Value]
+VAR dir = SELECTEDVALUE ( Metrics[Direction] )
+VAR others = FILTER ( ALL ( Metrics[DisplayName] ), NOT ISBLANK ( [01_Value] ) )
+RETURN
+IF ( NOT ISBLANK ( v ) && NOT ISBLANK ( dir ),
+    1 + COUNTROWS ( FILTER ( others, IF ( dir = "high", [01_Value] > v, [01_Value] < v ) ) ) )
+// Average ranks across league metrics. MetricName is cleared so a row-level metric selection cannot restrict the league calculation.
+09_League Score = CALCULATE (
+    AVERAGEX ( VALUES ( Metrics[MetricCode] ), [04_Rank] ),
+    Metrics[InLeague] = TRUE (),
+    REMOVEFILTERS ( Metrics[MetricName] )
+)
+// Count institutions with available data after clearing institution selection, for the denominator in position labels.
+08_N Reporting = CALCULATE ( DISTINCTCOUNT ( Metrics[DisplayName] ), REMOVEFILTERS ( Metrics[DisplayName] ) )
+// Show a single metric rank on metric rows and the aggregate league score on the total row.
+21_League Cell = IF ( HASONEVALUE ( Metrics[MetricName] ), [04_Rank], [09_League Score] )
+// Build the league table title from the selected reporting year, with a fallback when all years are shown.
+22_League Title = "League table · " & SELECTEDVALUE ( Metrics[ReportingYear], "all years" )
+
+// Home institute
+// Return the selected metric value for the home institution, regardless of the current institution row.
+05_Home Value = CALCULATE ( [01_Value], Metrics[DisplayName] = "Our institute" )
+// Subtract the group average from the home institution value; the sign is interpreted using metric direction.
+06_Home Gap = [05_Home Value] - [02_Group Avg]
+// Return the home institution rank while removing the current institution row filter.
+07_Home Rank = CALCULATE ( [04_Rank], Metrics[DisplayName] = "Our institute" )
+// Describe the home institution result relative to average; contextual and non-directional measures do not get a better/worse label.
+16_Position = VAR g = [06_Home Gap]
+VAR d = SELECTEDVALUE ( Metrics[Direction] )
+RETURN
+SWITCH ( TRUE (),
+    ISBLANK ( [05_Home Value] ), BLANK (),
+    d = "none", BLANK (),
+    d = "ctx", "Contextual",
+    ( d = "low" && g < 0 ) || ( d = "high" && g > 0 ), "Better than average",
+    "Worse than average" )
+// Format the home institution rank and reporting count as a compact position label; hide it when rank is blank.
+20_Home Position Text = IF ( NOT ISBLANK ( [07_Home Rank] ), [07_Home Rank] & " of " & [08_N Reporting] )
+
+// Grade distribution
+// Return the home institution grade value while clearing MetricName so grade slices can be shown together.
+14_Home Grade = CALCULATE ( [05_Home Value], REMOVEFILTERS ( Metrics[MetricName] ) )
+// Return the group grade average while clearing MetricName for the grade distribution visual.
+15_Avg Grade = CALCULATE ( [02_Group Avg], REMOVEFILTERS ( Metrics[MetricName] ) )
+// Provide the title for the home institution grade distribution visual.
+17_Home Grade Title = "Our institute grade distribution"
+// Provide the title for the group average grade distribution visual.
+18_Avg Grade Title = "Group average grade distribution"
+
+// Formatting and titles
+// Return a hex color for each institution bar so the home institution is visually distinct.
+10_Bar Color = IF ( SELECTEDVALUE ( Metrics[DisplayName] ) = "Our institute", "#1D3557", "#9FB3C8" )
+// Build a chart title from the selected metric and append percent units when needed.
+11_Bar Title = VAR m = SELECTEDVALUE ( Metrics[MetricName] )
+VAR u = SELECTEDVALUE ( Metrics[Unit] )
+RETURN
+IF ( ISBLANK ( m ),
+    "Select one indicator to compare institutions",
+    m & IF ( u = "%", " (%)", "" ) )
+// Return a hex status color based on direction-adjusted gap; contextual metrics use a neutral color.
+19_Status Color = VAR g = [06_Home Gap]
+VAR d = SELECTEDVALUE ( Metrics[Direction] )
+RETURN
+SWITCH ( TRUE (),
+    ISBLANK ( g ), BLANK (),
+    d IN { "ctx", "none" }, "#5B6575",
+    ( d = "low" && g < 0 ) || ( d = "high" && g > 0 ), "#1E6B3D",
+    "#A12F2F" )
+// Build the report page title from the selected reporting year.
+23_Page Title = "Benchmarking Report · " & SELECTEDVALUE ( Metrics[ReportingYear], "all years" )
+// Return a hex background color only for the home institution row in comparison tables.
+24_Home Row Color = IF ( SELECTEDVALUE ( Metrics[DisplayName] ) = "Our institute", "#E3E9F2" )
+// Label the group-average reference line and format its value for display.
+26_Avg Subtitle = "Dashed line = group average (" & FORMAT ( [02_Group Avg], "0.0" ) & ")"

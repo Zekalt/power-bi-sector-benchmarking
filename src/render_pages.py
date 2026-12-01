@@ -22,13 +22,16 @@ METRICS = [
     ('PGAttritionPct', 'PG attrition', 'low'),
     ('UGProgressionPct', 'UG progression', 'high'),
     ('PGProgressionPct', 'PG progression', 'high'),
-    ('StaffToStudentRatio', 'Staff to student ratio', 'low'),
+    ('StaffToStudentRatio', 'Staff-student ratio (EFTSL per FTE)', 'low'),
     ('UGFailPct', 'UG fail rate', 'low'),
     ('PGFailPct', 'PG fail rate', 'low'),
     ('UGHDPlusDistinctionPct', 'UG HD + Distinction share', 'high'),
-    ('PGHDPlusDistinctionPct', 'PG HD + Distinction share', 'high'),
+    ('PermanentSharePct', 'Permanent share of academic FTE', 'context'),
 ]
-GRADE_SERIES = [('Fail', '#C2414B'), ('Pass', '#9FB3C8'), ('Credit', '#457B9D'), ('Distinction', '#2A9D8F'), ('HD', NAVY)]
+GRADE_SERIES = [('Fail', '#A12F2F'), ('Pass', '#E3A857'), ('Credit', '#9FB3C8'), ('Distinction', '#3F6C9E'), ('HD', '#1D3557')]
+OVERVIEW_ORDER = ['UG attrition', 'PG attrition', 'UG progression', 'PG progression',
+                  'Staff-student ratio (EFTSL per FTE)', 'UG fail rate', 'PG fail rate',
+                  'UG HD + Distinction share', 'Permanent share of academic FTE']
 
 
 def rows(c, year, metric):
@@ -37,6 +40,9 @@ def rows(c, year, metric):
 
 
 def metric_data(c, year, code):
+    if code == 'PermanentSharePct':
+        perm, academic = rows(c, year, 'PermanentFTE'), rows(c, year, 'AcademicStaffFTE')
+        return {k: (round(perm[k] / academic[k] * 100, 1) if perm.get(k) is not None and academic.get(k) else None) for k in set(perm) | set(academic)}
     if code in ('UGHDPlusDistinctionPct', 'PGHDPlusDistinctionPct'):
         level = code[:2]
         hd, distinction = rows(c, year, level + 'HDPct'), rows(c, year, level + 'DistinctionPct')
@@ -46,19 +52,15 @@ def metric_data(c, year, code):
 
 
 def avg_for(values):
-    return metrics.group_average(values)
+    return metrics.group_average({k: v for k, v in values.items() if k != HOME})
 
 
 def ranking(values, direction):
-    return metrics.rank(values, direction)
+    return {k: None for k in values} if direction == 'context' else metrics.rank(values, direction)
 
 
-def get_slicers(selected='Staff to student ratio'):
-    metric_choices = []
-    for _, label, _ in METRICS:
-        mark = '✓' if label == selected else '○'
-        metric_choices.append(f'{mark}  {label}')
-    return [('Year', ['✓  2025']), ('Metric selector', metric_choices)]
+def get_slicers(selected='UG progression'):
+    return [('Indicator', [f'?  {selected} rate']), ('Year', ['?  2025'])]
 
 
 def grade_profile(c, year, level):
@@ -78,6 +80,8 @@ def grade_profile(c, year, level):
 
 
 def badge_gap(value, avg, direction):
+    if value is not None and avg is not None and abs(value - avg) < 0.05:
+        return MUTED, 'at group average'
     better = value < avg if direction == 'low' else value > avg
     return GREEN if better else RED, 'better than average' if better else 'below average'
 
@@ -95,18 +99,28 @@ def scorecard(c, year):
             gap = 0.0
         computed.append({'label': label, 'home': home, 'avg': group_avg, 'gap': gap,
                          'rank': ranks.get(HOME), 'n': eligible, 'direction': direction})
-    computed.sort(key=lambda x: (x['rank'] is None, x['rank'] or 999, x['label']))
+    computed.sort(key=lambda x: OVERVIEW_ORDER.index(x['label']))
     tr = []
     for r in computed:
         color = ''
         if r['gap'] is not None:
-            good = r['gap'] < 0 if r['direction'] == 'low' else r['gap'] > 0
-            color = GREEN if good or abs(r['gap']) < 0.05 else RED
-        tr.append('<tr><td>' + escape(r['label']) + '</td><td class="num">' + (f"{r['home']:.1f}" if r['home'] is not None else 'no data') +
-                  '</td><td class="num">' + (f"{r['avg']:.1f}" if r['avg'] is not None else 'no data') +
+            good = r['gap'] < 0 if r['direction'] == 'low' else (r['gap'] > 0 if r['direction'] == 'high' else False)
+            color = (MUTED if r['direction'] == 'context' else (GREEN if good or abs(r['gap']) < 0.05 else RED))
+        contextual = r['direction'] == 'context' or r['label'] in ('Staff-student ratio (EFTSL per FTE)', 'UG HD + Distinction share')
+        if contextual:
+            position, position_color = 'Contextual', MUTED
+        elif r['gap'] is None:
+            position, position_color = 'no data', MUTED
+        elif abs(r['gap']) < 0.05:
+            position, position_color = 'Contextual', MUTED
+        else:
+            better = r['gap'] < 0 if r['direction'] == 'low' else r['gap'] > 0
+            position, position_color = ('Better than average', GREEN) if better else ('Worse than average', RED)
+        tr.append('<tr><td>' + escape(r['label']) + '</td><td class="num">' + (f"{r['home']:.1f}" if r['home'] is not None else '') +
+                  '</td><td class="num">' + (f"{r['avg']:.1f}" if r['avg'] is not None else '') +
                   f'</td><td class="num" style="color:{color};font-weight:700">' + (f"{r['gap']:+.1f}" if r['gap'] is not None else 'no data') +
-                  '</td><td class="num">' + (f"{r['rank']} of {r['n']}" if r['rank'] is not None else 'no rank') + '</td></tr>')
-    return '<table><thead><tr><th>Measure</th><th class="num">Our institute</th><th class="num">Group avg</th><th class="num">Gap</th><th class="num">Position</th></tr></thead><tbody>' + ''.join(tr) + '</tbody></table>'
+                  f'</td><td style="color:{position_color};font-weight:600">{position}</td></tr>')
+    return '<table><thead><tr><th>Indicator</th><th class="num">Our institute</th><th class="num">Group average</th><th class="num">Gap</th><th>Position</th></tr></thead><tbody>' + ''.join(tr) + '</tbody></table>'
 
 
 def display_name(code):
@@ -116,39 +130,39 @@ def display_name(code):
 def main():
     c = warehouse.build()
     year = 2025
-    ratio_values = rows(c, year, 'StaffToStudentRatio')
+    ratio_values = metric_data(c, year, 'UGProgressionPct')
     ratio_avg = avg_for(ratio_values)
     home_value = ratio_values.get(HOME)
-    ratio_ranks = ranking(ratio_values, 'low')
-    valid_n = sum(v is not None for v in ratio_values.values())
-    gap_color, gap_note = badge_gap(home_value, ratio_avg, 'low')
-    ratio_order = sorted(ratio_values.items(), key=lambda item: (item[1] is None, item[1] if item[1] is not None else 0))
+    ratio_ranks = ranking(ratio_values, 'high')
+    valid_n = sum(v is not None for k, v in ratio_values.items() if k != HOME)
+    gap_color, gap_note = badge_gap(home_value, ratio_avg, 'high')
+    ratio_gap = round(home_value-ratio_avg, 1)
+    if abs(ratio_gap) < 0.05: ratio_gap = 0.0
+    ratio_order = sorted(ratio_values.items(), key=lambda item: (item[1] is None, -(item[1] or 0)))
     chart_rows = [(display_name(k), v, NAVY if k == HOME else BLUE) for k, v in ratio_order]
-    ratio_chart = hbars(chart_rows, width=1260, bar_h=26, gap=8, label_w=190, fmt='{:.1f}',
+    ratio_chart = hbars(chart_rows, width=640, bar_h=26, gap=8, label_w=190, fmt='{:.1f}',
                         vmax=max(v for v in ratio_values.values() if v is not None) * 1.08,
                         refs=[(ratio_avg, '#C2414B', f'Group avg {ratio_avg:.1f}')])
     kpis = [
-        ('Our institute', f'{home_value:.1f}', 'students per academic FTE', NAVY),
-        ('Group average', f'{ratio_avg:.1f}', f'simple average, n = {valid_n}', BLUE),
-        ('Gap to average', f'{home_value-ratio_avg:+.1f}', gap_note, gap_color),
-        ('Position', f'{ratio_ranks[HOME]} of {valid_n}', 'staff to student ratio', NAVY),
+        ('Our institute', f'{home_value:.1f}', 'UG progression rate (%)', NAVY),
+        ('Group average', f'{ratio_avg:.1f}', f'simple average, n = {valid_n}', '#8995A3'),
+        ('Gap to average', f'{ratio_gap:+.1f}', gap_note, gap_color),
+        ('Our institute position', f'{ratio_ranks[HOME]} of {valid_n}', 'UG progression rate', '#0F7B6C'),
     ]
-    grade_content = '<div class="grid" style="grid-template-columns:1fr 1fr">' + \
-        '<div><h3 style="font-size:14px;margin:0 0 10px">Undergraduate</h3>' + grade_profile(c, year, 'UG') + '</div>' + \
-        '<div><h3 style="font-size:14px;margin:0 0 10px">Postgraduate</h3>' + grade_profile(c, year, 'PG') + '</div></div>' + \
-        legend(GRADE_SERIES)
-    body = card('Staff to student ratio by provider', ratio_chart,
-                'Lower is better. Bars are sorted best to worst. Missing staff data is excluded from the average and rank.')
-    body += card('Grade profile', grade_content, 'Share of graded results; labels shown for segments of 5% or more.')
-    body += card('Nine metric scorecard', scorecard(c, year), 'Gap is Our institute minus Group avg. Green indicates a favourable difference for the metric direction.')
-    save_png(page('Sector benchmarking overview', 'Annual comparison across 11 institutions', TABS, 'Overview',
+    grade_home = [('UG', {g:(c.execute('select Value from vw_metric where Year=? and Institution=? and MetricCode=?',(year,HOME,'UG'+g+'Pct')).fetchone() or [0])[0] or 0 for g,_ in GRADE_SERIES}), ('PG', {g:(c.execute('select Value from vw_metric where Year=? and Institution=? and MetricCode=?',(year,HOME,'PG'+g+'Pct')).fetchone() or [0])[0] or 0 for g,_ in GRADE_SERIES})]
+    grade_avg = [(lev, {g:avg_for(rows(c,year,lev+g+"Pct")) or 0 for g,_ in GRADE_SERIES}) for lev in ("UG","PG")]
+    grade_content = '<h3 style="font-size:15px;margin:2px 0 8px">Our institute grade distribution</h3>' + stacked_100(grade_home, GRADE_SERIES, width=690, label_w=42)
+    grade_content += '<div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 8px"><h3 style="font-size:15px">Group average grade distribution</h3>' + legend(GRADE_SERIES).replace('margin-top:4px','margin-top:0;white-space:nowrap') + '</div>'
+    grade_content += stacked_100(grade_avg, GRADE_SERIES, width=690, label_w=42)
+    body = '<style>.overview-panels .grade-card>h2{display:none}</style><div class="grid overview-panels" style="grid-template-columns: .82fr 1fr;gap:5px;align-items:stretch">' + card('UG progression rate (%)', ratio_chart, f'Dashed line = group average ({ratio_avg:.1f})', 'height:100%') + card('Grade distribution', grade_content, '', 'height:100%', 'grade-card') + '</div>'
+    body += card('Indicator comparison', scorecard(c, year), '')
+    save_png(page('Benchmarking Report \u00b7 2025', '', TABS, 'Overview',
                   get_slicers(), 'Synthetic demo data. Institution codes remain in the source data.', kpis, body, NAVY,
-                  foot='Ratio excludes the provider without academic staff data.'), OUT/'01_overview.html', OUT/'01_overview.png')
+                  foot='Staff-student ratio excludes the provider without academic staff data. Positions use available provider data.'), OUT/'01_overview.html', OUT/'01_overview.png')
 
-    matrix_names = ['UG attrition', 'PG attrition', 'UG progression', 'PG progression', 'Staff ratio',
-                    'UG fail', 'PG fail', 'UG HD+D', 'PG HD+D']
+    matrix_names = ['UG attrition rate', 'PG attrition rate', 'UG progression rate', 'PG progression rate', 'UG fail rate', 'PG fail rate']
     matrix_data = [(code, direction, ranking(metric_data(c, year, code), direction))
-                   for code, _, direction in METRICS]
+                   for code, _, direction in METRICS if code in ('UGAttritionPct','PGAttritionPct','UGProgressionPct','PGProgressionPct','UGFailPct','PGFailPct')]
     institutions = [f'I{i:02}' for i in range(1, 12)]
     averages = {inst: (sum(r[inst] for _, _, r in matrix_data if r.get(inst) is not None) /
                        sum(r.get(inst) is not None for _, _, r in matrix_data)
@@ -163,7 +177,7 @@ def main():
             pos = ranks.get(inst)
             bg, fg = rank_colours(pos) if pos is not None else ('', '')
             style = f' style="background:{bg};color:{fg}"' if bg else ''
-            cells.append(f'<td class="num"{style}>{pos if pos is not None else "-"}</td>')
+            cells.append(f'<td class="num"{style}>{pos if pos is not None else ""}</td>')
         cells.append(f'<td class="num avg-rank">{averages[inst]:.2f}</td>' if averages[inst] is not None else '<td class="num avg-rank">-</td>')
         matrix_rows.append('<tr' + (' class="home"' if home else '') + '>' + ''.join(cells) + '</tr>')
     matrix = '<table class="league"><thead><tr><th>Institution</th>' + ''.join(
@@ -179,11 +193,12 @@ def main():
                      vmax=max((v for v in vals.values() if v is not None), default=1)*1.12,
                      refs=[(avg, '#C2414B', f'Average {avg:.1f}')] if avg is not None else [],
                      label_inside=True)
-        ranking_cards.append(card(label, mini, 'Higher is better' if direction == 'high' else 'Lower is better'))
+        unit_label = '' if code == 'StaffToStudentRatio' else ' (%)'
+        ranking_cards.append(card(label + unit_label, mini, 'Higher is better' if direction == 'high' else ('Contextual measure' if direction == 'context' else 'Lower is better')))
     matrix = '<style>.league{table-layout:fixed;font-size:11px}.league th,.league td{padding:6px 5px}.league th:first-child,.league td:first-child{width:150px}.league th:not(:first-child),.league td:not(:first-child){text-align:center}.league .home td{font-weight:700;border-top:2px solid #8BA9C7;border-bottom:2px solid #8BA9C7;background-color:#E8F1FA}.league .home td.avg-rank{background:#E8F1FA}.league .avg-rank{font-weight:700}</style>' + matrix
-    rank_body = card('League matrix', matrix, 'Positions exclude missing values; rank 1 is best. Average rank uses available league measures only. Provider names are display labels.')
+    rank_body = card('League table \u00b7 2025', matrix, 'Rank 1 = most favourable. Average rank across the six outcome metrics. Blank = no data.')
     rank_body += '<div class="grid" style="grid-template-columns:repeat(3,1fr)">' + ''.join(ranking_cards) + '</div>'
-    save_png(page('Metric rankings', 'League measures, 2025', TABS, 'Metric rankings',
+    save_png(page('Benchmarking Report \u00b7 2025', '', TABS, 'Metric rankings',
                   get_slicers('UG attrition'), 'Rank is calculated using each metric direction.', [], rank_body, NAVY,
                   foot='Synthetic benchmark values. Blank values are not ranked.'), OUT/'02_metric_rankings.html', OUT/'02_metric_rankings.png')
 
@@ -242,8 +257,8 @@ def main():
     body += card('Submissions list preview', submission_table, 'Snapshot taken mid-review on 21 Oct 2026. The report pages show the data after every row was approved.')
     body += card('Rules', rules_html) + '</div>'
     body += '<style>main .card{margin-bottom:14px}main table{font-size:11px}main th{padding:8px 7px}main td{padding:8px 7px;vertical-align:middle}main td:nth-child(4){min-width:145px}</style>'
-    save_png(page('Data collection', 'Annual submission workflow, 2025 review in progress', TABS, 'Data collection',
-                  [('Year', ['✓  2025']), ('Metric selector', [f"{'✓' if label == 'Staff to student ratio' else '○'}  {label}" for _, label, _ in METRICS]), ('Status', ['○  Draft', '○  Submitted', '✓  Approved', '○  Returned'])],
+    save_png(page('Benchmarking Report \u00b7 Data collection', 'Annual submission workflow, 2025 review in progress', TABS, 'Data collection',
+                  [('Year', ['✓  2025']), ('Metric selector', [f"{'✓' if label == 'UG progression' else '○'}  {label}" for _, label, _ in METRICS]), ('Status', ['○  Draft', '○  Submitted', '✓  Approved', '○  Returned'])],
                   'Synthetic provider submissions. Identity mapping is private.', intake_kpis, body, NAVY,
                   foot='Validation runs before approval. Returned and draft rows are excluded from the report.'), OUT/'03_data_collection.html', OUT/'03_data_collection.png')
 

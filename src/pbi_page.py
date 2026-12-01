@@ -12,34 +12,33 @@ INK, MUTED, LINE = "#1F2937", "#6B7280", "#E5E7EB"
 
 CSS = """
 * { box-sizing: border-box; margin: 0; }
-body { font-family: "Segoe UI", Arial, sans-serif; color: %(ink)s; background: #F4F5F7; }
-.page { display: grid; grid-template-columns: 220px 1fr; width: 1600px; min-height: 900px; }
-.side { background: %(brand)s; color: #fff; padding: 26px 20px; font-size: 13px; }
+body { font-family: "Segoe UI", Arial, sans-serif; color: %(ink)s; background: #F1F2F3; }
+.page { width: 1467px; min-height: 0; padding: 14px 10px 8px; }
+.side { display:none; }
 .logo { font-weight: 700; letter-spacing: .5px; line-height: 1.2; margin-bottom: 30px; }
 .logo small { display: block; font-weight: 400; opacity: .7; letter-spacing: 0; }
-.slicer { margin-bottom: 18px; padding: 12px; border-radius: 8px; background: rgba(255,255,255,.08); }
-.slicer b { display: block; font-size: 11px; text-transform: uppercase; opacity: .7; margin-bottom: 6px; }
-.slicer div { padding: 4px 0; line-height: 1.25; }
-.slicer .indicator { display: inline-block; width: 9px; height: 9px; border: 1.5px solid #fff;
-  border-radius: 50%%; margin: 0 8px 0 1px; vertical-align: 0; }
+.slicer { margin: 0; padding: 5px 10px; border-radius: 6px; border:1px solid #c9cdd1; background: transparent; }
+.slicer b { display: block; font-size: 11px; color:#68717c; margin-bottom: 3px; }
+.slicer div { padding: 0; line-height: 1.25; font-size:14px; color:#28323d; }
+.slicer .indicator { display:none; }
 .slicer .indicator.selected { background: #fff; }
 .side .note { position: absolute; bottom: 24px; width: 180px; font-size: 11px; opacity: .75; }
-.main { padding: 24px 28px 28px; }
-.head { display: flex; justify-content: space-between; align-items: baseline; }
-h1 { font-size: 24px; color: %(brand)s; }
+.main { padding: 0; }
+.head { display: flex; justify-content: space-between; align-items: center; min-height: 54px; }
+h1 { font-size: 29px; color: #202933; }
 .sub { font-size: 12px; color: %(muted)s; margin-top: 2px; }
 .asof { font-size: 13px; color: %(muted)s; }
-.tabs { display: flex; gap: 6px; justify-content: flex-end; margin: 12px 0 20px; border-bottom: 1px solid #D9DEE5; padding-bottom: 10px; }
+.tabs { display: none; }
 .tabs span { font-size: 12px; padding: 4px 14px; border-radius: 12px; background: #E3E7EC; color: %(muted)s; }
 .tabs span.on { background: %(brand)s; color: #fff; }
-.kpis { display: grid; grid-template-columns: repeat(%(nkpi)s, 1fr); gap: 16px; margin-bottom: 18px; }
+.kpis { display: grid; grid-template-columns: repeat(%(nkpi)s, 1fr); gap: 16px; margin: 12px 0 5px; }
 .kpi { background: #fff; border-radius: 10px; padding: 16px 18px; border-left: 4px solid %(brand)s;
   box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .kpi .v { font-size: 30px; font-weight: 600; }
 .kpi .l { font-size: 11px; color: %(muted)s; text-transform: uppercase; letter-spacing: .3px; }
 .kpi .n { font-size: 12px; color: %(muted)s; margin-top: 3px; }
 .grid { display: grid; gap: 16px; }
-.card { background: #fff; border-radius: 10px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
+.card { background: #fff; border: 1px solid #e0e2e4; border-radius: 10px; padding: 18px 20px; box-shadow: none; }
 .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .3px; margin-bottom: 8px; }
 .card .hint { font-size: 12px; color: %(muted)s; margin: -4px 0 12px; }
 table { border-collapse: collapse; width: 100%%; font-size: 12px; }
@@ -64,7 +63,7 @@ def page(title, subtitle, tabs, active, slicers, side_note, kpis, body, brand, f
     css = CSS % {"ink": INK, "muted": MUTED, "line": LINE, "brand": brand, "nkpi": len(kpis)}
     tab_html = "".join(f'<span class="{"on" if t == active else ""}">{escape(t)}</span>' for t in tabs)
     slicer_html = "".join(
-        f'<div class="slicer"><b>{escape(name)}</b>{"".join(_slicer_option(v) for v in values)}</div>'
+        f'<div class="slicer"><b>{escape(name)}</b><div>{escape(next((v[1:].strip() for v in values if v.startswith("?")), values[0] if values else ""))}</div></div>'
         for name, values in slicers)
     kpi_html = "".join(
         f'<div class="kpi" style="border-left-color:{c}"><div class="l">{escape(l)}</div>'
@@ -75,13 +74,13 @@ def page(title, subtitle, tabs, active, slicers, side_note, kpis, body, brand, f
 <div class="logo">{"<br>".join(escape(w) for w in logo.split())}<small>Synthetic demo data</small></div>{slicer_html}
 <div class="note">{escape(side_note)}</div></aside>
 <main class="main"><div class="head"><div><h1>{escape(title)}</h1><div class="sub">{escape(subtitle)}</div></div>
-<div class="asof">Data as of 22/10/2026</div></div><div class="tabs">{tab_html}</div>
+<div style="display:flex;align-items:center;gap:18px">{slicer_html}<div class="asof" style="border:1px solid #d9dee5;background:#fff;padding:8px 18px;border-radius:9px">{("\u2190 Overview" if active == "Metric rankings" else "Metric rankings \u2192" if active == "Overview" else "")}</div></div></div><div class="tabs">{tab_html}</div>
 <div class="kpis">{kpi_html}</div>{body}<div class="foot">{escape(foot)}</div></main></div></body></html>"""
 
 
-def card(title, inner, hint="", style=""):
+def card(title, inner, hint="", style="", klass=""):
     h = f'<div class="hint">{escape(hint)}</div>' if hint else ""
-    return f'<div class="card" style="{style}"><h2>{escape(title)}</h2>{h}{inner}</div>'
+    return f'<div class="card {escape(klass)}" style="{style}"><h2>{escape(title)}</h2>{h}{inner}</div>'
 
 
 def legend(items):
@@ -279,7 +278,7 @@ def save_png(html, html_path, png_path):
         return
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        pg = browser.new_page(viewport={"width": 1600, "height": 900}, device_scale_factor=1.25)
+        pg = browser.new_page(viewport={"width": 1467, "height": 1000}, device_scale_factor=1)
         pg.goto(html_path.resolve().as_uri())
         pg.screenshot(path=str(png_path), full_page=True)
         browser.close()

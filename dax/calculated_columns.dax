@@ -1,0 +1,17 @@
+// Calculated columns on Metrics. GradeOrder is built from MetricCode to avoid a circular sort-by dependency.
+
+// Map undergraduate and postgraduate grade codes to a shared display label.
+12_Grade = SWITCH ( Metrics[MetricCode],
+    "UG_Fail", "Fail", "PG_Fail", "Fail",
+    "UG_Pass", "Pass", "PG_Pass", "Pass",
+    "UG_Credit", "Credit", "PG_Credit", "Credit",
+    "UG_Distinction", "Distinction", "PG_Distinction", "Distinction",
+    "UG_HD", "HD", "PG_HD", "HD" )
+
+// Assign the intended display order to both study levels using the source metric code.
+13_GradeOrder = SWITCH ( Metrics[MetricCode],
+    "UG_Fail", 1, "PG_Fail", 1,
+    "UG_Pass", 2, "PG_Pass", 2,
+    "UG_Credit", 3, "PG_Credit", 3,
+    "UG_Distinction", 4, "PG_Distinction", 4,
+    "UG_HD", 5, "PG_HD", 5 )
