@@ -1,0 +1,16 @@
+// 01_Value
+01_Value = AVERAGE(Metrics[Value])
+// 02_Group Avg, simple institution average, excluding institution filters
+02_Group Avg = CALCULATE(AVERAGE(Metrics[Value]), REMOVEFILTERS(Metrics[Institution]))
+// 03_Diff vs Avg
+03_Diff vs Avg = [01_Value] - [02_Group Avg]
+// 04_Rank, direction-aware; blank values are excluded
+04_Rank = VAR v = [01_Value] VAR dir = SELECTEDVALUE(Metrics[Direction]) RETURN IF(ISBLANK(v), BLANK(), 1 + COUNTROWS(FILTER(ALL(Metrics[Institution]), VAR x = CALCULATE(AVERAGE(Metrics[Value])) RETURN NOT ISBLANK(x) && IF(dir = "high", x > v, x < v))))
+// 05 home value
+05_Home Value = CALCULATE([01_Value], REMOVEFILTERS(Metrics[Institution]), Metrics[Institution] = "I11")
+// 07 home rank
+07_Home Rank = CALCULATE([04_Rank], REMOVEFILTERS(Metrics[Institution]), Metrics[Institution] = "I11")
+// 09_League Score, average ranks over league metrics
+09_League Score = AVERAGEX(FILTER(VALUES(Metrics[MetricCode]), CALCULATE(MAX(Metrics[InLeague])) = 1), [04_Rank])
+// 20 "x of n" text
+20_x_of_n = FORMAT([04_Rank], "0") & " of " & FORMAT(CALCULATE(DISTINCTCOUNT(Metrics[Institution]), REMOVEFILTERS(Metrics[Institution]), NOT ISBLANK(Metrics[Value])), "0")
