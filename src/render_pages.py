@@ -7,7 +7,7 @@ import warehouse, metrics
 from pbi_page import page, card, hbars, stacked_100, table, legend, save_png
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'screenshots'
+OUT = ROOT / 'output' / 'rendered_pages'
 NAVY = '#183153'
 BLUE = '#9FB3C8'
 GREEN = '#16845B'

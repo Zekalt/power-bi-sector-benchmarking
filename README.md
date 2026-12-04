@@ -1,8 +1,8 @@
 # Power BI sector benchmarking
 
-I built a yearly benchmarking report that compares a home institution with a synthetic group of higher education providers. I generated every figure in this repository, and the pipeline rebuilds the warehouse and report pages locally. The overview highlights UG progression and grade distribution. The rankings page shows the six outcome league table and nine provider comparisons.
+I built a yearly benchmarking report that compares a home institution with a synthetic group of higher education providers. No figure in this repository is real: the data is either generated or an anonymised, shifted copy, and the pipeline rebuilds the warehouse locally. The overview highlights UG progression and grade distribution. The rankings page shows the six outcome league table and nine provider comparisons.
 
-*I built the original report in 2025-26 as a data analyst at a higher-education provider. The data is confidential, so everything here is generated.*
+*I built the original report in 2025-26 as a data analyst at a higher-education provider. The data is confidential. The Overview and Metric rankings images are exported from my real Power BI report after I pointed it at an anonymised copy of the submissions: institutions are coded, our own institution is shown as Our institute and every number is shifted, so no figure is real. Everything else in the repo is generated.*
 
 ## The question
 
@@ -10,7 +10,7 @@ How can a provider compare its annual student, grade, and staffing measures fair
 
 ## What I built
 
-A seeded dataset for ten providers and Our institute across 2023 to 2025, a validated SQLite warehouse, Python measure logic, Power BI DAX and Power Query references, direct test functions, and three rendered report pages. Pages 01 and 02 use `sample-data/final_approved_2025.csv`; page 03 keeps the mid-review `submissions_2025.csv` snapshot.
+A seeded dataset for ten providers and Our institute across 2023 to 2025, a validated SQLite warehouse, Python measure logic, Power BI DAX and Power Query references, direct test functions, the two report pages exported from Power BI, and a data collection page drawn from the mid-review `submissions_2025.csv` snapshot. `src/render_pages.py` can also draw all three pages from the synthetic data into `output/rendered_pages/`.
 
 ## Decisions that mattered
 
@@ -38,7 +38,7 @@ flowchart LR
 |---|---|
 | ![Metric rankings: six outcome league table and nine metric ranking charts](screenshots/02_metric_rankings.png) | ![Data collection: submission flow, statuses, validation checks, and rules](screenshots/03_data_collection.png) |
 
-The data collection page shows the annual intake flow, current submission statuses, validation checks, and the rules that keep identity mapping private and unapproved rows out of the report.
+Overview and Metric rankings are the real report pages on anonymised data; layout, visuals and DAX are unchanged. The data collection page is drawn from the synthetic data and shows the annual intake flow, current submission statuses, validation checks, and the rules that keep identity mapping private and unapproved rows out of the report.
 
 ## Run it
 
